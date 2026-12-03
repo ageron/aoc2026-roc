@@ -20,8 +20,8 @@ count_squares = |constraint| {
 					SquaresMustBeGridAligned => 0
 					SquaresMayBeRotated => x.min(forest_height - y - 1)
 				}
-				for dx in 1..<(forest_width - x) {
-					for dy in (0..=max_dy) {
+				for dy in (0..=max_dy) {
+					for dx in 1..<(forest_width - x) {
 						if cell(x + dx, y + dy) == Tree
 							and cell(x + dx - dy, y + dy + dx) == Tree
 							and cell(x - dy, y + dx) == Tree {
