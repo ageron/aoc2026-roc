@@ -18,7 +18,7 @@ count_squares = |constraint| {
 			if cell(x, y) == Tree {
 				max_dy = match constraint {
 					SquaresMustBeGridAligned => 0
-					SquaresMayBeRotated => (forest_height - y - 1).min(x)
+					SquaresMayBeRotated => x.min(forest_height - y - 1)
 				}
 				for dx in 1..<(forest_width - x) {
 					for dy in (0..=max_dy) {
