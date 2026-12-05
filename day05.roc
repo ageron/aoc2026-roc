@@ -2,16 +2,15 @@ import "data/day05.txt" as data : Str
 
 Button : [Digit(U64), Mul(U64), Div(U64), Swap(U64, U64), Oct, Bksp]
 
-parse_button : Str -> Try(Button, [InvalidButton])
+parse_button : Str -> Try(Button, [InvalidButton, BadNumStr])
 parse_button = |str| {
-	char_to_u64 = |c| (c - '0').to_u64()
-	match str.to_utf8() {
-		['[', '*', a, ']'] => Ok(Mul(char_to_u64(a)))
-		['[', '/', a, ']'] => Ok(Div(char_to_u64(a)))
-		['[', a, '-', '>', b, ']'] => Ok(Swap(char_to_u64(a), char_to_u64(b)))
-		['[', a, ']'] => Ok(Digit(char_to_u64(a)))
-		['[', 'o', 'c', 't', ']'] => Ok(Oct)
-		['[', 'b', 'k', 's', 'p', ']'] => Ok(Bksp)
+	match str {
+		"[*${a}]" => Ok(Mul(U64.from_str(a)?))
+		"[/${a}]" => Ok(Div(U64.from_str(a)?))
+		"[${a}->${b}]" => Ok(Swap(U64.from_str(a)?, U64.from_str(b)?))
+		"[oct]" => Ok(Oct)
+		"[bksp]" => Ok(Bksp)
+		"[${a}]" => Ok(Digit(U64.from_str(a)?))
 		_ => Err(InvalidButton)
 	}
 }
