@@ -27,7 +27,7 @@ apply_button = |num, button| {
 		Mul(a) => num * a
 		Div(a) => num // a
 		Swap(a, b) => num |> swap(a, b)
-		Oct => oct(num, 0, 1)
+		Oct => num |> oct(0, 1)
 		Bksp => num // 10
 	}
 	if (result < 10000) result else num
