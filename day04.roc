@@ -1,5 +1,7 @@
 import "data/day04.txt" as data : Str
 
+import StdlibExtra exposing [fold_try_with_index]
+
 barcodes = data
 	.trim()
 	.split_on("\n")
@@ -45,22 +47,4 @@ main! = |_args| {
 	echo!("${answer1.to_str()}\n")
 	echo!("${answer2.to_str()}\n")
 	Ok({})
-}
-
-# This function should be added to the stdlib
-fold_try_with_index : List(a), s, (s, a, U64 -> Try(s, e)) -> Try(s, e)
-fold_try_with_index = |list, init, func| {
-	list
-		.fold_with_index_until(
-			Ok(init),
-			|maybe_state, elem, index| {
-				match maybe_state {
-					Ok(state) => match func(state, elem, index) {
-						Ok(new_state) => Continue(Ok(new_state))
-						Err(err) => Break(Err(err))
-					}
-					Err(_) => crash "Unreachable: state is never changed to Err"
-				}
-			},
-		)
 }
