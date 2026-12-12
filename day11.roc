@@ -1,22 +1,8 @@
-# import "data/day11.txt" as data : Str
-
-data =
-	\\acc = acc + 48 if acc < 460
-	\\acc = 1538 - acc
-	\\acc = 2109 - acc if acc > 1055
-	\\acc = acc + 513
-	\\acc = acc + -8 if acc > 1554
-	\\acc = 3937 - acc
-	\\acc = 4773 - acc if acc > 2385
-	\\acc = acc + 1 if acc > 2380
-	\\acc = 4765 - acc if acc < 2382
-	\\acc = acc + -1 if acc < 2384
-	\\acc = 4769 - acc if acc < 2385
-	\\acc = acc + -359
+import "data/day11.txt" as data : Str
 
 Command : [Add(I64), Sub(I64)]
 
-Condition : [NoCondition, GreaterThan(I64), LessThan(I64)]
+Condition : [NoCondition, Condition({ limit : I64, dir : [Up, Down] })]
 
 Instruction : (Command, Condition)
 
@@ -34,8 +20,8 @@ parse_instruction = |str| {
 	}
 	condition = match cond {
 		"" => NoCondition
-		"< ${x}" => LessThan(I64.from_str(x)?)
-		"> ${x}" => GreaterThan(I64.from_str(x)?)
+		"< ${y}" => Condition({ limit: I64.from_str(y)?, dir: Down })
+		"> ${y}" => Condition({ limit: I64.from_str(y)? + 1, dir: Up })
 		_ => return Err(InvalidInstruction)
 	}
 	Ok((command, condition))
@@ -45,13 +31,15 @@ eval_condition : Condition, I64 -> Bool
 eval_condition = |condition, acc| {
 	match condition {
 		NoCondition => True
-		LessThan(x) => acc < x
-		GreaterThan(x) => acc > x
+		Condition({ limit, dir }) => match dir {
+			Down => acc < limit
+			Up => acc >= limit
+		}
 	}
 }
 
-evaluate : List(Instruction), I64 -> I64
-evaluate = |instructions, acc_init| {
+run_program : List(Instruction), I64 -> I64
+run_program = |instructions, acc_init| {
 	instructions.fold(
 		acc_init,
 		|acc, (command, condition)| {
@@ -67,44 +55,103 @@ evaluate = |instructions, acc_init| {
 	)
 }
 
-possible_inputs : List(Instruction), I64 -> Set(I64)
-possible_inputs = |instructions, desired_output| {
-	instructions
-		.rev()
-		.fold(
-			Set.single(desired_output),
-			|next_accs, (command, condition)| {
-				next_accs.join_map(
-					|next_acc| {
-						prev_acc_if_cond = match command {
-							Add(x) => next_acc - x
-							Sub(x) => x - next_acc
-						}
-						previous_accs = if eval_condition(condition, prev_acc_if_cond) {
-							Set.single(prev_acc_if_cond)
-						} else {
-							Set.empty()
-						}
-						if eval_condition(condition, next_acc) {
-							previous_accs
-						} else {
-							previous_accs.insert(next_acc)
-						}
-					},
-				)
-			},
-		)
+answer1 = run_program(program, 2026)
+
+inf = I64.highest
+
+Bucket := { min : I64, max : I64, count : U64 }.{
+	default : Bucket
+	default = { min: -inf, max: inf, count: 1 }
+
+	negate : Bucket -> Bucket
+	negate = |bucket| { ..bucket, min: -bucket.max, max: -bucket.min }
+
+	add : Bucket, I64 -> Bucket
+	add = |bucket, x| {
+		min = if (bucket.min == -inf) -inf else bucket.min + x
+		max = if (bucket.max == inf) inf else bucket.max + x
+		{ ..bucket, min, max }
+	}
+
+	apply_command : Bucket, Command -> Bucket
+	apply_command = |bucket, command| {
+		match command {
+			Add(x) => bucket.add(x)
+			Sub(x) => (-bucket).add(x)
+		}
+	}
+
+	split_at : Bucket, I64 -> (Bucket, Bucket)
+	split_at = |bucket, limit| {
+		({ ..bucket, max: limit - 1 }, { ..bucket, min: limit })
+	}
+
+	apply_instruction : Bucket, Instruction -> List(Bucket)
+	apply_instruction = |bucket, inst| {
+		match inst {
+			(command, NoCondition) => [bucket.apply_command(command)]
+			(command, Condition({ limit, dir })) => {
+				if bucket.min < limit and limit <= bucket.max {
+					(lower, upper) = bucket.split_at(limit)
+					lower2 = if (dir == Down) lower.apply_command(command) else lower
+					upper2 = if (dir == Up) upper.apply_command(command) else upper
+					[lower2, upper2]
+				} else {
+					if (dir == Up and bucket.min >= limit) or (dir == Down and bucket.max < limit) {
+						[bucket.apply_command(command)]
+					} else {
+						[bucket]
+					}
+				}
+			}
+		}
+	}
+
+	cleanup : List(Bucket) -> List(Bucket)
+	cleanup = |messy_buckets| {
+		thresholds = messy_buckets
+			.join_map(|bucket| [bucket.min, if (bucket.max == inf) inf else bucket.max + 1])
+			|> Set.from_list
+			.to_list()
+			.sort()
+		thresholds
+			.map2(
+				thresholds.drop_first(1),
+				|min, max| {
+					max2 = if (max == inf) max else max - 1
+					count = messy_buckets
+						.keep_if(|bucket| bucket.min <= min and bucket.max >= max2)
+						.map(|bucket| bucket.count)
+						.sum()
+					{ min, max: max2, count }
+				},
+			)
+	}
 }
 
+count_possible_inputs : List(Instruction), I64 -> U64
+count_possible_inputs = |instructions, target_output| {
+	instructions
+		.fold(
+			[Bucket.default],
+			|buckets, inst| {
+				messy_buckets = buckets.join_map(|bucket| bucket.apply_instruction(inst))
+				messy_buckets |> Bucket.cleanup
+			},
+		)
+		.keep_if(|bucket| bucket.min <= target_output and target_output <= bucket.max)
+		.map(|bucket| bucket.count)
+		.first() ?? 0
+}
+
+Ok(program) = data
+	.trim()
+	.split_on("\n")
+	.map_try(parse_instruction)
+
+answer2 = count_possible_inputs(program, 2026)
+
 main! = |_args| {
-	program = data
-		.trim()
-		.split_on("\n")
-		.map_try(parse_instruction)?
-
-	answer1 = evaluate(program, 2026)
-	answer2 = possible_inputs(program, 2026).len()
-
 	echo!("${answer1.to_str()}\n")
 	echo!("${answer2.to_str()}\n")
 	Ok({})
