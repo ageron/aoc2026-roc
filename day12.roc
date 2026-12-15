@@ -63,10 +63,18 @@ grid_get = |grid, r, c| grid.get(r)?.get(c)
 neighbors : U64, U64 -> List((U64, U64, Side))
 neighbors = |r, c| {
 	var $acc = []
-	if (r > 0) { $acc = $acc.append((r - 1, c, N)) }
-	if (r < room_size - 1) { $acc = $acc.append((r + 1, c, S)) }
-	if (c > 0) { $acc = $acc.append((r, c - 1, W)) }
-	if (c < room_size - 1) { $acc = $acc.append((r, c + 1, E)) }
+	if r > 0 {
+		$acc = $acc.append((r - 1, c, N))
+	}
+	if r < room_size - 1 {
+		$acc = $acc.append((r + 1, c, S))
+	}
+	if c > 0 {
+		$acc = $acc.append((r, c - 1, W))
+	}
+	if c < room_size - 1 {
+		$acc = $acc.append((r, c + 1, E))
+	}
 	$acc
 }
 
@@ -123,7 +131,7 @@ dijkstra_from = |grid, prev_dists, start_side| {
 							} else {
 								match acc.get(next_state) {
 									Ok(old) =>
-										if (old <= next_cost) {
+										if old <= next_cost {
 											acc
 										} else {
 											acc.insert(next_state, next_cost)

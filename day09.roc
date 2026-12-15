@@ -225,22 +225,22 @@ complete_fully = |board, total_cells| {
 
 score : Board -> U64
 score = |board| board.map_with_index(
-			|row, y| row.map_with_index(
-				|pos, x| {
-					base_print_time = match (pos.up, pos.down, pos.left, pos.right) {
-						(Yes, Yes, No, No) => 2
-						(No, No, Yes, Yes) => 3
-						(No, Yes, No, Yes) => 5
-						(No, Yes, Yes, No) => 7
-						(Yes, No, No, Yes) => 11
-						(Yes, No, Yes, No) => 13
-						_ => 0
-					}
-					base_print_time * (x * 1000 + y + 1)
-				},
-			)
-			.sum(),
+	|row, y| row.map_with_index(
+		|pos, x| {
+			base_print_time = match (pos.up, pos.down, pos.left, pos.right) {
+				(Yes, Yes, No, No) => 2
+				(No, No, Yes, Yes) => 3
+				(No, Yes, No, Yes) => 5
+				(No, Yes, Yes, No) => 7
+				(Yes, No, No, Yes) => 11
+				(Yes, No, Yes, No) => 13
+				_ => 0
+			}
+			base_print_time * (x * 1000 + y + 1)
+		},
 	)
+		.sum(),
+)
 	.sum()
 
 Ok(mainboard) = parse_board(data)
