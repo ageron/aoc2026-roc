@@ -52,59 +52,87 @@ neighbors1 = |grid, pos|
 		.map(|dir| move(grid, pos, dir))
 		.keep_if(|p| p != pos)
 
-a.Hashable : where [a.is_eq : a, a -> Bool, a.to_hash : a, Hasher -> Hasher]
-
-min_distance : Grid, a, a, (Grid, a -> List(a)) -> Try(U64, [Unreachable]) where [a.Hashable]
-min_distance = |grid, start, goal, neighbors| {
-	bfs = |frontier, visited, dist|
-		if frontier.is_empty() {
-			Err(Unreachable)
-		} else if frontier.contains(goal) {
-			Ok(dist)
-		} else {
-			next = frontier
-				.to_list()
-				.join_map(|p| neighbors(grid, p))
-				|> Set.from_list
-				|> Set.difference(visited)
-			bfs(next, visited.union(next), dist + 1)
-		}
-
-	init = Set.single(start)
-	bfs(init, init, 0)
+distances_from : Grid, Pos -> Dict(Pos, U64)
+distances_from = |grid, start| {
+	search = |frontier, dist, acc| {
+		if (frontier.is_empty()) return acc
+		(next, next_acc) = frontier.fold(([], acc), |st, pos|
+			neighbors1(grid, pos).fold(st, |(f, d), nxt|
+				if (d.contains(nxt)) (f, d) else (f.append(nxt), d.insert(nxt, dist))))
+		search(next, dist + 1, next_acc)
+	}
+	search([start], 1, Dict.single(start, 0))
 }
 
-choose_targets : Region -> Try(List({ shelter_pos : Pos, distance : U64 }), _)
+a.Hashable : where [a.is_eq : a, a -> Bool, a.to_hash : a, Hasher -> Hasher]
+
+min_distance : Grid, a, a, (Grid, a -> List(a)), (a, a -> U64) -> Try(U64, [Unreachable]) where [a.Hashable]
+min_distance = |grid, start, goal, neighbors, heuristic| {
+	search = |open, visited, min_f| {
+		if (open.is_empty()) return Err(Unreachable)
+		match open.get(min_f) {
+			Err(_) => search(open, visited, min_f + 1)
+			Ok(bucket) => match bucket.last() {
+				Err(_) => search(open.remove(min_f), visited, min_f)
+				Ok((g, curr)) => {
+					rest = bucket.drop_last(1)
+					open_popped = if (rest.is_empty()) open.remove(min_f) else open.insert(min_f, rest)
+
+					if curr == goal {
+						Ok(g)
+					} else if visited.contains(curr) {
+						search(open_popped, visited, min_f)
+					} else {
+						next_open = neighbors(grid, curr).fold(
+							open_popped,
+							|acc, next|
+								if visited.contains(next) {
+									acc
+								} else {
+									ng = g + 1
+									nf = ng + heuristic(next, goal)
+									existing = acc.get(nf) ?? []
+									acc.insert(nf, existing.append((ng, next)))
+								},
+						)
+						search(next_open, visited.insert(curr), min_f)
+					}
+				}
+			}
+		}
+	}
+
+	f0 = heuristic(start, goal)
+	search(Dict.single(f0, [(0, start)]), Set.empty(), f0)
+}
+
+Target : { shelter_pos : Pos, distance : U64, dists : Dict(Pos, U64) }
+
+choose_targets : Region -> Try(List(Target), _)
 choose_targets = |region| {
-	region.robots
-		.map_try(
-			|robot_pos| {
-				region.shelters.keep_oks(
-					|shelter_pos| {
-						distance = min_distance(region.grid, robot_pos, shelter_pos, neighbors1)?
-						Ok({ shelter_pos, distance })
+	shelter_dists = region.shelters.map(
+		|shelter_pos| {
+			shelter_pos,
+			dists: distances_from(region.grid, shelter_pos),
+		},
+	)
+	region.robots.map_try(
+		|robot_pos|
+			shelter_dists
+				.keep_oks(
+					|{ shelter_pos, dists }| {
+						distance = dists.get(robot_pos)?
+						Ok({ shelter_pos, distance, dists })
 					},
-				).first()
-			},
-		)
+				)
+				.first(),
+	)
 }
 
 Ok(all_target_distances) = all_regions.map_try(choose_targets)
 
-all_targets : List(List(Pos))
-all_targets = all_target_distances.map(
-	|region_targets| {
-		region_targets
-			.map(|{ shelter_pos, distance: _ }| shelter_pos)
-	},
-)
-
 answer1 = all_target_distances
-	.map(
-		|region_targets| region_targets
-			.map(|{ shelter_pos: _, distance }| distance)
-			.sum(),
-	)
+	.map(|region_targets| region_targets.map(|t| t.distance).sum())
 	.fold(1, U64.times)
 
 neighbors2 : Grid, List(Pos) -> List(List(Pos))
@@ -114,18 +142,20 @@ neighbors2 = |grid, multipos| {
 		.keep_if(|mp| mp != multipos)
 }
 
-multi_min_distance : Region, List(Pos) -> Try(U64, _)
-multi_min_distance = |region, targetss| {
-	min_distance(region.grid, region.robots, targetss, neighbors2)
+multi_min_distance : Region, List(Target) -> Try(U64, _)
+multi_min_distance = |region, targets_| {
+	goal = targets_.map(|t| t.shelter_pos)
+	heuristic = |robots, _| robots.map2(targets_, |pos, t| t.dists.get(pos) ?? 0).max() ?? 0
+	min_distance(region.grid, region.robots, goal, neighbors2, heuristic)
 }
 
-solve2 = |regions, targetss| regions
-	.map2(targetss, |region, region_targets| multi_min_distance(region, region_targets))
+solve2 = |regions, targets_| regions
+	.map2(targets_, multi_min_distance)
 	.map_try(|x| x)?
 	.fold(1, U64.times)
 	|> Ok
 
-answer2 = Ok(solve2(all_regions, all_targets))
+Ok(answer2) = solve2(all_regions, all_target_distances)
 
 main! = |_args| {
 	echo!("${answer1.to_str()}\n")
